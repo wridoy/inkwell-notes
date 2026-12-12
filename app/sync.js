@@ -32,13 +32,13 @@ window.InkwellSync = function InkwellSync(host) {
     crypto.getRandomValues(a);
     return [...a].map((b) => (b % 36).toString(36)).join('');
   }
-  function signIn(id, silent) {
+  function signIn(id, silent, again) {
     id = (id || clientId() || '').trim();
     if (!id) throw new Error('Enter your Google client ID first.');
     if (!navigator.onLine) throw new Error("You're offline. Connect to the internet to sign in.");
     host.prefSet('googleClientId', id);
     const state = randomString(24);
-    sessionStorage.setItem('inkwell-oauth', JSON.stringify({ state, id, silent: !!silent }));
+    sessionStorage.setItem('inkwell-oauth', JSON.stringify({ state, id, silent: !!silent, again: !!again }));
     host.beforeLeave();
     const q = new URLSearchParams({ client_id: id, redirect_uri: redirectUri(), response_type: 'token', scope: SCOPE, include_granted_scopes: 'true', state });
     if (silent) q.set('prompt', 'none');
@@ -81,7 +81,8 @@ window.InkwellSync = function InkwellSync(host) {
     } catch (e) { /* only shown in the menu */ }
     await saveAuth();
     await saveState();
-    if (!saved.silent) host.toast('Google Drive connected. Your notes will now sync.');
+    if (saved.again) host.toast('Signed in again. Your notes will sync now.');
+    else if (!saved.silent) host.toast('Google Drive connected. Your notes will now sync.');
     return true;
   }
   function token() {
@@ -357,8 +358,8 @@ window.InkwellSync = function InkwellSync(host) {
 
   return {
     start, connect, disconnect,
-    // resume after the pass ran out: sends everything first, then a quick trip to Google
-    resume: () => { try { sessionStorage.removeItem('inkwell-renew'); } catch (e) { /* ignore */ } signIn(clientId(), true); },
+    // the user tapped "Sign in again": the silent renewal already failed, so show Google's sign-in screen
+    resume: () => { try { sessionStorage.removeItem('inkwell-renew'); } catch (e) { /* ignore */ } signIn(clientId(), false, true); },
     syncNow: () => syncNow(true),
     noteChanged: () => { if (auth && status !== 'auth') schedule(5000); },
     info: () => ({ connected: !!auth, status, detail, last: st.last, account: auth && auth.email, key: clientId(), redirect: redirectUri() }),
