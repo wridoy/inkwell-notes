@@ -3565,6 +3565,8 @@
       const total = Math.min(pdf.numPages, 200);
       const n = makeNote(file.name.replace(/\.pdf$/i, ''), folderForNew());
       n.bg = 'blank';
+      // the pages are white pictures, so the paper must be light too: on dark paper black ink would show as light grey
+      if ((PAPERS[n.paper] || PAPERS.white).dark) n.paper = 'white';
       for (let i = 1; i <= total; i++) {
         const page = await pdf.getPage(i);
         const v1 = page.getViewport({ scale: 1 });
