@@ -21,9 +21,9 @@ http.createServer((req, res) => {
   if (p.endsWith('/')) p += 'index.html';
   const file = path.join(root, path.normalize(p));
   if (!file.startsWith(root + path.sep) || path.basename(file) === 'server.js') { res.writeHead(403); res.end(); return; }
-  fs.readFile(file, (err, data) => {
+  fs.stat(file, (serr, st) => fs.readFile(file, (err, data) => {
     if (err) { res.writeHead(404, { 'Content-Type': 'text/plain' }); res.end('Not found'); return; }
-    res.writeHead(200, { 'Content-Type': types[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
-    res.end(data);
-  });
+    res.writeHead(200, { 'Content-Type': types[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache', 'Last-Modified': (st ? st.mtime : new Date()).toUTCString() });
+    res.end(req.method === 'HEAD' ? undefined : data);
+  }));
 }).listen(port, '127.0.0.1', () => console.log(`Inkwell is running at http://localhost:${port}`));

@@ -105,6 +105,8 @@ ul { list-style: none; margin: 0; padding: 0; }
 li.empty { color: var(--muted); padding: 10px; font-size: 13px; }
 .empty-trash { width: 100%; margin: 4px 0 8px; border: 1px solid var(--border); background: var(--panel-2); color: var(--danger); border-radius: 8px; padding: 6px; }
 .side-foot { display: flex; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--border); }
+.app-version { margin-top: auto; padding: 8px 14px 10px; font-size: 11px; line-height: 1.5; color: var(--muted); text-align: center; white-space: pre-line; }
+.app-version:empty { display: none; }
 .side-foot button, .btnlike { flex: 1; text-align: center; background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 7px 8px; cursor: pointer; }
 button.icon, .mini { display: inline-grid; place-items: center; width: 34px; height: 34px; border: 0; background: none; border-radius: 8px; color: var(--muted); padding: 0; flex: none; }
 button.icon:hover, .mini:hover { background: var(--panel-2); color: var(--text); }

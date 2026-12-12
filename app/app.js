@@ -5367,6 +5367,7 @@
       sb.hidden = !Sync;
     });
     if (Sync && S.storageOk) Sync.start();
+    showVersion();
     if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
       // an installed app often just resumes instead of reloading, so look for a new version
       // whenever it comes back to the front, and switch to it once nothing is being drawn or typed
@@ -5400,6 +5401,23 @@
         armIdle();
       });
     }
+  }
+  // the version is the number in the service worker's cache name (inkwell-v29 -> Version 29):
+  // the installed copy's cache first, so it works offline, else read it from sw.js.
+  // "Updated" is when app.js was published (its Last-Modified date, kept in the cache too).
+  async function showVersion() {
+    let v = 0;
+    try { (await caches.keys()).forEach((k) => { const m = /^inkwell-v(\d+)$/.exec(k); if (m) v = Math.max(v, Number(m[1])); }); } catch (e) { /* no cache storage */ }
+    if (!v) {
+      try { const m = /CACHE\s*=\s*'inkwell-v(\d+)'/.exec(await (await fetch('sw.js', { cache: 'no-store' })).text()); if (m) v = Number(m[1]); } catch (e) { /* offline */ }
+    }
+    let when = '';
+    try {
+      const r = (await caches.match('app.js', { ignoreSearch: true }).catch(() => null)) || (await fetch('app.js', { method: 'HEAD', cache: 'no-store' }));
+      const d = new Date(r.headers.get('last-modified') || NaN);
+      if (!Number.isNaN(d.getTime())) when = 'Updated ' + d.toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    } catch (e) { /* offline and not installed */ }
+    $('#appVersion').textContent = [v ? `Version ${v}` : '', when].filter(Boolean).join('\n');
   }
   init();
 })();

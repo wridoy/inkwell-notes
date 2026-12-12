@@ -1,5 +1,5 @@
 /* Offline support: network first (skipping the browser's HTTP cache), falling back to the cached copy. */
-const CACHE = 'inkwell-v29';
+const CACHE = 'inkwell-v30';
 const ASSETS = [
   './',
   './index.html',
