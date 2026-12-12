@@ -1783,8 +1783,8 @@
     if (!a || !a.fast || !a.live || a.snapped || !S.note) return;
     const z = S.zoom;
     c.setTransform(dpr * z, 0, 0, dpr * z, -view.x0 * dpr, -view.y0 * dpr);
-    // where the pen is heading next (from the browser's prediction), drawn but never saved
-    drawObj(c, a.pred && a.pred.length ? Object.assign({}, a.live, { pts: a.live.pts.concat(a.pred) }) : a.live);
+    // only real pen points: the browser's predicted points overshoot and show as a straight tail ahead of the pen
+    drawObj(c, a.live);
     liveDirty = true;
   }
 
@@ -1974,7 +1974,6 @@
           if (Math.hypot(q[0] - last[0], q[1] - last[1]) < 0.8 / z) continue;
           a.live.pts.push(q);
         }
-        if (a.fast) a.pred = ((e.getPredictedEvents && e.getPredictedEvents()) || []).slice(0, 3).map(at);
         if (a.tool === 'pen' && Math.hypot(p.x - a.holdX, p.y - a.holdY) > 4 / S.zoom) armSnap(p);
       }
       autoGrow(p.y);
