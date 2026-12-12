@@ -839,6 +839,7 @@
       toast(allFav ? 'Removed from favourites' : 'Added to favourites');
     });
     const mv = btn('Move', ICON.folder, none ? null : () => openMoveMenu(sel, mv));
+    btn('Share', ICON.share, none ? null : () => sharePdfs(sel));
     btn('Trash', ICON.trash, none ? null : () => trashMany(sel), 'danger-act');
   }
   function trashMany(list) {
@@ -1300,9 +1301,9 @@
     return (0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255;
   }
   // Ink that would vanish on the current paper is shown in the opposite tone, like dark-mode notebooks do.
-  let paperDark = false, onCard = false;
+  let paperDark = false;
   function ink(c) {
-    if (paperDark && !onCard && lum(c) < 0.2) return '#e9edf2';
+    if (paperDark && lum(c) < 0.2) return '#e9edf2';
     if (!paperDark && lum(c) > 0.94) return '#1c2430';
     return c;
   }
@@ -1690,35 +1691,8 @@
     else if (o.type === 'image') drawImageObj(c, o);
     c.restore();
   }
-  // math cards that overlap a box, as page rectangles
-  let cardsLive = true; // false while drawing a note that isn't open (its cards aren't on screen)
-  function cardRectsOver(b) {
-    const out = [];
-    if (!S.note || !cardsLive) return out;
-    for (const ce of cardEls.values()) {
-      const x = ce.card.x, y = ce.card.y, w = ce.root.offsetWidth, h = ce.root.offsetHeight;
-      if (w && h && !(b.x > x + w || b.y > y + h || b.x + b.w < x || b.y + b.h < y)) out.push({ x, y, w, h });
-    }
-    return out;
-  }
-  function drawObj(c, o) {
-    // math cards are always white, so on dark paper ink lying over a card keeps its real colour there
-    const rects = paperDark && !o.locked && o.type !== 'image' ? cardRectsOver(bbox(o)) : [];
-    if (!rects.length) { drawObjRaw(c, o); return; }
-    const cardPath = () => { c.beginPath(); rects.forEach((r) => { c.moveTo(r.x + 12, r.y); c.arcTo(r.x + r.w, r.y, r.x + r.w, r.y + r.h, 12); c.arcTo(r.x + r.w, r.y + r.h, r.x, r.y + r.h, 12); c.arcTo(r.x, r.y + r.h, r.x, r.y, 12); c.arcTo(r.x, r.y, r.x + r.w, r.y, 12); c.closePath(); }); };
-    c.save();
-    cardPath();
-    c.rect(-1e5, -1e5, 2e5, 2e5);
-    c.clip('evenodd');
-    drawObjRaw(c, o);
-    c.restore();
-    c.save();
-    cardPath();
-    c.clip();
-    onCard = true;
-    try { drawObjRaw(c, o); } finally { onCard = false; }
-    c.restore();
-  }
+  // math cards take the paper's tone (dark cards on dark paper), so ink over them follows the same rule as the page
+  function drawObj(c, o) { drawObjRaw(c, o); }
   function drawSelection(c) {
     if (!hasSel()) return;
     const z = S.zoom;
@@ -2854,7 +2828,7 @@
         root.style.top = card.y + 'px';
         const mx = card.x - ox, my = card.y - oy;
         riders.forEach(({ o, orig }) => Object.assign(o, mapPts(clone(orig), (x, y) => [x + mx, y + my])));
-        requestRender(); // ink over the card changes tone as the card moves
+        if (riders.length) requestRender();
       }, () => {
         if (!moved) return;
         pushHistory(snap);
@@ -2981,6 +2955,8 @@
     if (!S.note) return;
     const sorted = S.note.cards.slice().sort((a, b) => a.y - b.y || a.x - b.x);
     const res = MathEngine.analyze(sorted.map((c) => ({ id: c.id, lines: c.lines })));
+    const dark = noteDark();
+    el.layer.classList.toggle('dark', dark);
     for (const ce of cardEls.values()) {
       const rows = res.get(ce.card.id) || [];
       ce.plots = [];
@@ -3026,8 +3002,9 @@
           lim.textContent = !set ? 'x-limit' : lo != null && hi != null ? `${fmtNum(lo)} ≤ x ≤ ${fmtNum(hi)}` : lo != null ? `x ≥ ${fmtNum(lo)}` : `x ≤ ${fmtNum(hi)}`;
           lim.title = set ? 'Change where this graph starts and stops' : 'Only draw this graph between two x values';
         }
-        dot.style.background = color && !(ls && ls.hidden) ? color : 'transparent';
-        dot.style.borderColor = color && ls && ls.hidden ? color : '';
+        const shown = lineShown(color, dark);
+        dot.style.background = color && !(ls && ls.hidden) ? shown : 'transparent';
+        dot.style.borderColor = color && ls && ls.hidden ? shown : '';
         dot.classList.toggle('on', !!color);
         dot.title = color ? 'Line colour and style' : '';
         out.textContent = isErr ? info.err : missing ? '' : info.text || '';
@@ -3056,7 +3033,6 @@
       ce.graphBox.hidden = !ce.plots.length;
       if (ce.plots.length) drawGraph(ce);
     }
-    if (paperDark) requestRender(); // a card that grew or shrank changes which ink sits on it
   }
 
   // new "name = 1" lines go right under the line that needs them, each with its own slider
@@ -3075,6 +3051,17 @@
 
   /* per-line graph style: colour, thickness, line style, show/hide */
   const LINE_COLORS = ['#d1453b', '#2f6fd0', '#2e9d57', '#e8743b', '#7b4fd6', '#1c2430', '#0f9fa8', '#e85a8c'];
+  // math cards and graphs follow the note's paper: dark paper gets dark cards and brighter lines
+  const CARD_LIGHT = { bg: '#fff', border: '#cfd7e2', head: '#5d6b7d', text: '#1c2430', res: '#2f5d8a', err: '#b3261e', track: '#d6dde6', accent: '#2f6fd0', muted: '#5d6b7d', minor: '#f1f4f8', major: '#dde3ea', axis: '#5d6b7d', nums: '#000', label: '#1c2430' };
+  const CARD_DARK = { bg: '#1a1d22', border: '#363c46', head: '#9aa3ae', text: '#e8ebef', res: '#86b6e6', err: '#ff8a80', track: '#3a414b', accent: '#6ea8ff', muted: '#9aa3ae', minor: '#22272d', major: '#323943', axis: '#8d98a6', nums: '#d9dee5', label: '#e8ebef' };
+  const DARK_LINE = { '#2f6fd0': '#6ea8ff', '#d1453b': '#ff7b72', '#2e9d57': '#56d08a', '#7b4fd6': '#b48cff', '#e08a1e': '#ffb44d', '#0f9fa8': '#3fd3db', '#e8743b': '#ff9a66', '#1c2430': '#e9edf2', '#e85a8c': '#ff85ad' };
+  const noteDark = () => !!(S.note && (PAPERS[S.note.paper] || PAPERS.white).dark);
+  // the colour a graph line is shown in: the saved colour, or a brighter twin of it on dark paper
+  function lineShown(col, dark) {
+    if (!dark || !col) return col;
+    const k = col.toLowerCase();
+    return DARK_LINE[k] || (lum(k) < 0.2 ? '#e9edf2' : col);
+  }
   const lineStyleOf = (card, i) => (card.lstyle && card.lstyle[i]) || null;
   const limOf = (ls, k) => (ls && typeof ls[k] === 'number' && Number.isFinite(ls[k]) ? ls[k] : null);
   function setLineStyle(ce, i, patch) {
@@ -3126,7 +3113,7 @@
     LINE_COLORS.forEach((col) => {
       const b = document.createElement('button');
       b.type = 'button';
-      b.style.background = col;
+      b.style.background = lineShown(col, noteDark());
       b.title = col;
       b.setAttribute('aria-label', 'Colour ' + col);
       if ((st.color || plot.color).toLowerCase() === col) b.classList.add('on');
@@ -3205,7 +3192,8 @@
     if (cv.height !== ph) cv.height = ph;
     const g = cv.getContext('2d');
     g.setTransform(k, 0, 0, k, 0, 0);
-    g.fillStyle = '#fff';
+    const dark = noteDark(), P = dark ? CARD_DARK : CARD_LIGHT;
+    g.fillStyle = P.bg;
     g.fillRect(0, 0, W, H);
     const v = c.view, { sx, sy } = scales(v);
     const X = (wx) => W / 2 + (wx - v.cx) * sx, Y = (wy) => H / 2 - (wy - v.cy) * sy;
@@ -3221,13 +3209,13 @@
       g.stroke();
     };
     if (o.grid) {
-      if (o.minor) gridLines(stepX / 5, stepY / 5, '#f1f4f8');
-      gridLines(stepX, stepY, '#dde3ea');
+      if (o.minor) gridLines(stepX / 5, stepY / 5, P.minor);
+      gridLines(stepX, stepY, P.major);
     }
     const x0 = X(0), y0 = Y(0);
     const showX = o.xAxis && ymin <= 0 && ymax >= 0, showY = o.yAxis && xmin <= 0 && xmax >= 0;
-    g.strokeStyle = '#5d6b7d';
-    g.fillStyle = '#5d6b7d';
+    g.strokeStyle = P.axis;
+    g.fillStyle = P.axis;
     g.lineWidth = 1.4;
     g.lineCap = 'round';
     g.beginPath();
@@ -3238,10 +3226,10 @@
       if (showX) { drawArrow(g, W - 1.5, y0, 0); if (o.arrowBoth) drawArrow(g, 1.5, y0, Math.PI); }
       if (showY) { drawArrow(g, x0, 1.5, -Math.PI / 2); if (o.arrowBoth) drawArrow(g, x0, H - 1.5, Math.PI / 2); }
     }
-    // axis numbers: black, in the size chosen in graph settings
+    // axis numbers: black (near-white on dark paper), in the size chosen in graph settings
     const ts = clamp(Number(o.tickSize) || 12, 8, 28);
     g.font = `${ts}px ${FONT}`;
-    g.fillStyle = '#000';
+    g.fillStyle = P.nums;
     if (o.numbers) {
       if (o.xAxis) {
         g.textAlign = 'center';
@@ -3256,13 +3244,13 @@
         for (let y = Math.ceil(ymin / stepY) * stepY; y <= ymax; y += stepY) if (Math.abs(y) > stepY / 2) g.fillText(fmtTick(y, stepY), lx, Y(y));
       }
     }
-    g.fillStyle = '#1c2430';
+    g.fillStyle = P.label;
     g.font = 'italic 14px "Cambria Math", Cambria, serif';
     if (o.xAxis && o.xLabel) { g.textAlign = 'right'; g.textBaseline = 'bottom'; g.fillText(o.xLabel, W - 8, clamp(y0 - 6, 18, H - 4)); }
     if (o.yAxis && o.yLabel) { g.textAlign = 'left'; g.textBaseline = 'top'; g.fillText(o.yLabel, clamp(x0 + 10, 4, W - 60), 4); }
     for (const pl of ce.plots) {
       if (pl.hidden) continue;
-      g.strokeStyle = pl.color;
+      g.strokeStyle = lineShown(pl.color, dark);
       g.lineWidth = pl.width || 2.5;
       g.setLineDash(pl.dash === 'dash' ? [g.lineWidth * 3.2, g.lineWidth * 2.4] : pl.dash === 'dot' ? [0.01, g.lineWidth * 2.4] : []);
       g.lineJoin = 'round';
@@ -3714,13 +3702,14 @@
     const w = root.offsetWidth, h = root.offsetHeight;
     g.save();
     g.translate(card.x, card.y);
+    const P = paperDark ? CARD_DARK : CARD_LIGHT;
     roundRect(g, 0, 0, w, h, 12);
-    g.fillStyle = '#fff';
+    g.fillStyle = P.bg;
     g.fill();
-    g.strokeStyle = '#cfd7e2';
+    g.strokeStyle = P.border;
     g.lineWidth = 1;
     g.stroke();
-    g.fillStyle = '#5d6b7d';
+    g.fillStyle = P.head;
     g.font = `600 12px ${FONT}`;
     g.textBaseline = 'middle';
     g.textAlign = 'left';
@@ -3741,24 +3730,24 @@
         const f = clamp((Number(r.value) - Number(r.min)) / ((Number(r.max) - Number(r.min)) || 1), 0, 1);
         g.lineCap = 'round';
         g.lineWidth = 4;
-        g.strokeStyle = '#d6dde6';
+        g.strokeStyle = P.track;
         g.beginPath(); g.moveTo(x0, sy); g.lineTo(x1, sy); g.stroke();
-        g.strokeStyle = '#2f6fd0';
+        g.strokeStyle = P.accent;
         g.beginPath(); g.moveTo(x0, sy); g.lineTo(x0 + (x1 - x0) * f, sy); g.stroke();
-        g.fillStyle = '#2f6fd0';
+        g.fillStyle = P.accent;
         g.beginPath(); g.arc(x0 + (x1 - x0) * f, sy, 7, 0, Math.PI * 2); g.fill();
-        g.fillStyle = '#5d6b7d';
+        g.fillStyle = P.muted;
         g.font = `11px ${FONT}`;
         g.textAlign = 'left';
         g.fillText(lo.textContent, lo.offsetLeft, sy);
         g.fillText(hi.textContent, hi.offsetLeft, sy);
       }
-      g.fillStyle = '#1c2430';
+      g.fillStyle = P.text;
       g.font = '16px "Cambria Math", Cambria, serif';
       g.textAlign = 'left';
       g.fillText(inp.value, inp.offsetLeft + 2, y);
       if (res.textContent) {
-        g.fillStyle = row.classList.contains('err') ? '#b3261e' : '#2f5d8a';
+        g.fillStyle = row.classList.contains('err') ? P.err : P.res;
         g.font = `600 15px ${FONT}`;
         g.textAlign = 'right';
         g.fillText(res.textContent, res.offsetLeft + res.offsetWidth, y);
@@ -3782,15 +3771,14 @@
     } else {
       (n.cards || []).forEach((c) => {
         roundRect(g, c.x, c.y, c.w || 380, 40 + (c.lines || []).length * 38 + (c.gh || 0), 12);
-        g.fillStyle = '#fff';
+        g.fillStyle = paperDark ? CARD_DARK.bg : CARD_LIGHT.bg;
         g.fill();
-        g.strokeStyle = '#cfd7e2';
+        g.strokeStyle = paperDark ? CARD_DARK.border : CARD_LIGHT.border;
         g.lineWidth = lw;
         g.stroke();
       });
     }
-    cardsLive = real;
-    try { visible.filter((o) => !o.locked).forEach((o) => drawObj(g, o)); } finally { cardsLive = true; }
+    visible.filter((o) => !o.locked).forEach((o) => drawObj(g, o));
   }
   function contentHeight(n) {
     let maxY = 300;
@@ -3817,23 +3805,54 @@
     if (b) download(b, `${safeName(S.note.title)}.png`);
     else toast('Export failed.');
   }
-  async function printNote(asPdf) {
+  // Math cards are measured from the page, so a note that isn't on screen (another note, or any
+  // note while the home screen shows) gets its cards built for a moment in a hidden stage.
+  // All of this runs without awaiting, so nothing else can see the swapped note.
+  function withCards(n, fn) {
+    if (n === S.note && !libOpen) return fn();
+    const keep = { note: S.note, layer: el.layer, els: new Map(cardEls) };
+    const stage = document.createElement('div');
+    stage.style.cssText = `position:fixed;left:${-3 * PAGE_W}px;top:0;width:${PAGE_W}px;height:${n.height}px;visibility:hidden;pointer-events:none`;
+    document.body.append(stage);
+    S.note = n;
+    el.layer = stage;
+    cardEls.clear();
+    try {
+      n.cards.forEach(buildCard);
+      updateMath();
+      return fn();
+    } finally {
+      stage.remove();
+      cardEls.clear();
+      keep.els.forEach((v, k) => cardEls.set(k, v));
+      el.layer = keep.layer;
+      S.note = keep.note;
+      if (S.note) el.layer.classList.toggle('dark', noteDark());
+    }
+  }
+  // one canvas per A4 page, drawn as the page looks on screen (dark paper stays dark)
+  async function renderPages(n, sc = 1.6) {
+    await ensureImages(n);
+    return withCards(n, () => {
+      const pages = Math.max(1, Math.ceil(contentHeight(n) / PAGE_STEP));
+      const out = [];
+      for (let i = 0; i < pages; i++) {
+        const c = document.createElement('canvas');
+        c.width = Math.round(PAGE_W * sc);
+        c.height = Math.round(PAGE_STEP * sc);
+        const g = c.getContext('2d');
+        g.setTransform(sc, 0, 0, sc, 0, -i * PAGE_STEP * sc);
+        drawNoteTo(g, n, i * PAGE_STEP, PAGE_STEP);
+        out.push(c);
+      }
+      return out;
+    });
+  }
+  async function printNote() {
     closeTextEditor();
     const n = S.note;
     toast('Preparing pages…', 4000);
-    await ensureImages(n);
-    const pages = Math.max(1, Math.ceil(contentHeight(n) / PAGE_STEP));
-    const sc = 1.6;
-    const urls = [];
-    for (let i = 0; i < pages; i++) {
-      const c = document.createElement('canvas');
-      c.width = Math.round(PAGE_W * sc);
-      c.height = Math.round(PAGE_STEP * sc);
-      const g = c.getContext('2d');
-      g.setTransform(sc, 0, 0, sc, 0, -i * PAGE_STEP * sc);
-      drawNoteTo(g, n, i * PAGE_STEP, PAGE_STEP);
-      urls.push(c.toDataURL('image/jpeg', 0.92));
-    }
+    const urls = (await renderPages(n)).map((c) => c.toDataURL('image/jpeg', 0.92));
     const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(n.title || 'Note')}</title><style>@page{size:A4;margin:0}html,body{margin:0}img{display:block;width:210mm;height:297mm;page-break-after:always;break-after:page}img:last-child{page-break-after:auto;break-after:auto}</style></head><body>${urls.map((u) => `<img src="${u}" alt="">`).join('')}</body></html>`;
     const fr = document.createElement('iframe');
     fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
@@ -3850,19 +3869,63 @@
     };
     fr.srcdoc = html;
     document.body.append(fr);
-    if (asPdf) toast('In the print window, choose "Save as PDF" as the printer.', 6000);
   }
-  async function shareNote() {
-    const blob = await renderPNG();
-    if (!blob) { toast('Could not prepare the note for sharing.'); return; }
-    const file = new File([blob], `${safeName(S.note.title)}.png`, { type: 'image/png' });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      try { await navigator.share({ files: [file], title: S.note.title || 'Note' }); } catch (e) { if (e.name !== 'AbortError') toast('Sharing failed.'); }
-    } else {
-      download(blob, file.name);
-      toast("Sharing isn't available on this device, so the note was saved as a picture instead.", 4500);
+  // A minimal PDF: one A4 page per canvas, each holding a single JPEG picture of the page
+  async function buildPdf(canvases, title) {
+    const enc = new TextEncoder();
+    const parts = [], offs = [];
+    let len = 0;
+    const add = (x) => { const b = typeof x === 'string' ? enc.encode(x) : x; parts.push(b); len += b.length; };
+    const obj = (num, ...body) => { offs[num] = len; add(`${num} 0 obj\n`); body.forEach(add); add('\nendobj\n'); };
+    const W = 595.28, H = 841.89; // A4 in points
+    const N = canvases.length, info = 3 + N * 3;
+    add(new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34, 0x0a, 0x25, 0xe2, 0xe3, 0xcf, 0xd3, 0x0a])); // %PDF-1.4 + binary marker
+    obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
+    obj(2, `<< /Type /Pages /Count ${N} /Kids [${canvases.map((_, i) => `${3 + i * 3} 0 R`).join(' ')}] >>`);
+    for (let i = 0; i < N; i++) {
+      const c = canvases[i], p = 3 + i * 3;
+      const jpg = new Uint8Array(await (await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.92))).arrayBuffer());
+      const draw = `q ${W} 0 0 ${H} 0 0 cm /Im0 Do Q`;
+      obj(p, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /XObject << /Im0 ${p + 1} 0 R >> >> /Contents ${p + 2} 0 R >>`);
+      obj(p + 1, `<< /Type /XObject /Subtype /Image /Width ${c.width} /Height ${c.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpg.length} >>\nstream\n`, jpg, '\nendstream');
+      obj(p + 2, `<< /Length ${draw.length} >>\nstream\n${draw}\nendstream`);
     }
+    // the title as UTF-16BE hex, so any language shows correctly
+    const t = String(title || 'Note');
+    let hex = 'FEFF';
+    for (let i = 0; i < t.length; i++) hex += t.charCodeAt(i).toString(16).padStart(4, '0');
+    obj(info, `<< /Title <${hex}> /Producer (Inkwell Notes) >>`);
+    const xref = len;
+    add(`xref\n0 ${info + 1}\n0000000000 65535 f \n` + offs.slice(1).map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join(''));
+    add(`trailer\n<< /Size ${info + 1} /Root 1 0 R /Info ${info} 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+    return new Blob(parts, { type: 'application/pdf' });
   }
+  async function notePdf(n) {
+    const blob = await buildPdf(await renderPages(n), n.title);
+    return new File([blob], `${safeName(n.title)}.pdf`, { type: 'application/pdf' });
+  }
+  async function savePdf() {
+    closeTextEditor();
+    toast('Preparing PDF…', 4000);
+    try { const f = await notePdf(S.note); download(f, f.name); toast('Saved as a PDF.'); } catch (e) { toast('Could not make the PDF.'); }
+  }
+  // Share opens the device's share sheet with one PDF per note; where that isn't possible the PDFs are saved
+  async function sharePdfs(notes) {
+    closeTextEditor();
+    flushSaves();
+    toast(notes.length > 1 ? `Preparing ${notes.length} PDFs…` : 'Preparing PDF…', 60000);
+    const files = [];
+    try { for (const n of notes) files.push(await notePdf(n)); } catch (e) { toast('Could not make the PDF.'); return; }
+    if (navigator.canShare && navigator.canShare({ files })) {
+      try { await navigator.share(files.length > 1 ? { files } : { files, title: notes[0].title || 'Note' }); el.toast.classList.remove('show'); return; } catch (e) {
+        if (e.name === 'AbortError') { el.toast.classList.remove('show'); return; }
+        // NotAllowedError: the share sheet needs a fresh tap after a slow build; fall back to saving
+      }
+    }
+    files.forEach((f, i) => setTimeout(() => download(f, f.name), i * 400));
+    toast(files.length > 1 ? `Sharing isn't available here, so the ${files.length} PDFs were saved instead.` : "Sharing isn't available here, so the PDF was saved instead.", 4500);
+  }
+  const shareNote = () => sharePdfs([S.note]);
   async function packNotes(notes) {
     const ids = new Set();
     notes.forEach((n) => blobIdsOf(n).forEach((id) => ids.add(id)));
@@ -4078,7 +4141,7 @@
       const b = document.createElement('button');
       b.className = 'paper' + (S.note.paper === k ? ' on' : '');
       b.innerHTML = `<i style="--c:${p.bg}"></i><span>${p.name}</span>`;
-      b.onclick = () => { S.note.paper = k; touchNote(); render(); closeMenu(); };
+      b.onclick = () => { S.note.paper = k; touchNote(); render(); updateMath(); closeMenu(); };
       row.append(b);
     });
     m.append(row);
@@ -4126,7 +4189,7 @@
   }
   function buildSaveMenu(m) {
     mItem(m, 'Picture (PNG)', ICON.image, exportPNG);
-    mItem(m, 'PDF', ICON.pdf, () => printNote(true));
+    mItem(m, 'PDF', ICON.pdf, savePdf);
     mItem(m, 'Inkwell note file', ICON.file, saveNoteFile);
   }
   function buildMoreMenu(m) {
@@ -4142,7 +4205,7 @@
     mItem(m, S.reading ? 'Leave reading mode' : 'Reading mode', ICON.book, () => setReading(!S.reading));
     mItem(m, 'Page sorter', ICON.pages, openSorter);
     mItem(m, 'Share', ICON.share, shareNote);
-    mItem(m, 'Print', ICON.print, () => printNote(false));
+    mItem(m, 'Print', ICON.print, printNote);
     mItem(m, 'Search notes', ICON.search, openSearch);
     mSep(m);
     mItem(m, 'Handwriting recognition…', ICON.edit, () => setTimeout(() => openMenu($('#moreBtn'), buildOnlineMenu), 0));
@@ -4183,7 +4246,7 @@
       case 'insert': openMenu(b, buildInsertMenu); break;
       case 'share': shareNote(); break;
       case 'save': openMenu(b, buildSaveMenu); break;
-      case 'print': printNote(false); break;
+      case 'print': printNote(); break;
       case 'search': openSearch(); break;
       default: break;
     }
@@ -5052,7 +5115,7 @@
       if (mod && k === 'x') { if (hasSel()) { e.preventDefault(); cutSel(); } return; }
       if (mod && k === 'd') { e.preventDefault(); duplicateSel(); return; }
       if (mod && k === 'a') { if (S.tool === 'select') { e.preventDefault(); S.sel = S.note.objects.filter((o) => !o.locked); S.selCards = S.note.cards.slice(); selectionChanged(); render(); } return; }
-      if (mod && k === 'p') { e.preventDefault(); printNote(false); return; }
+      if (mod && k === 'p') { e.preventDefault(); printNote(); return; }
       if (mod || e.altKey) return;
       if (k === 'delete' || k === 'backspace') { if (hasSel()) { e.preventDefault(); deleteSelected(); } return; }
       if (k === 'escape') { if (hasSel()) { clearSel(); selectionChanged(); render(); } return; }

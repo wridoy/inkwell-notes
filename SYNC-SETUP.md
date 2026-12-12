@@ -71,3 +71,7 @@ changed on two devices while offline, both versions are kept.
 
 In a math card, tap the coloured dot next to a graph line to change its colour,
 thickness and line style (solid, dashed, dotted), or switch the line off.
+
+On a note with dark paper, math cards and graphs turn dark too, and line colours
+are shown a little brighter so they stay easy to see. Dark lines show as white.
+Switch the paper back (Note style) and they go back to normal.

@@ -478,6 +478,47 @@ body:not(.panel-open) #toolPanel { display: none; }
 .lpop-colors { display: grid; grid-template-columns: repeat(8, 1fr); gap: 5px; }
 .lpop-colors button { aspect-ratio: 1; border: 0; border-radius: 5px; padding: 0; position: relative; }
 .lpop-colors button.on::after { content: ""; position: absolute; left: 34%; top: 18%; width: 28%; height: 46%; border: solid #fff; border-width: 0 3px 3px 0; transform: rotate(45deg); }
+/* math cards and graphs on dark paper (#cardLayer.dark is set when the note's paper is dark) */
+#cardLayer.dark .mcard { background: #1a1d22; color: #e8ebef; border-color: #363c46; box-shadow: 0 2px 12px rgba(0, 0, 0, .45); color-scheme: dark; }
+#cardLayer.dark .mhead, #cardLayer.dark .mset, #cardLayer.dark .mopts, #cardLayer.dark .maxis + .maxis, #cardLayer.dark .mgraph { border-color: #2b3038; }
+#cardLayer.dark .mhead, #cardLayer.dark .mbtn, #cardLayer.dark .mslider, #cardLayer.dark .madd, #cardLayer.dark .mfs, #cardLayer.dark .mle, #cardLayer.dark .lpop-x, #cardLayer.dark .lpop-w, #cardLayer.dark .mcoord, #cardLayer.dark .mfield span { color: #9aa3ae; }
+#cardLayer.dark .mbtn:hover { background: #2a2f37; color: #e8ebef; }
+#cardLayer.dark .mbtn.on { background: #233447; color: #86b6e6; }
+#cardLayer.dark .mdot { border-color: #3a414b; }
+#cardLayer.dark .mdot.on { border-color: transparent; }
+#cardLayer.dark .mdot.on:hover { outline-color: #4a525e; }
+#cardLayer.dark .min, #cardLayer.dark .mfs-v, #cardLayer.dark .mle i, #cardLayer.dark .mset, #cardLayer.dark .mrange > input, #cardLayer.dark .lpop-x input, #cardLayer.dark .lpop-w input { color: #e8ebef; }
+#cardLayer.dark .min:focus, #cardLayer.dark .lpop-x input:focus, #cardLayer.dark .mrange > input:focus, #cardLayer.dark .mfield input:focus { border-color: #6ea8ff; }
+#cardLayer.dark .min::placeholder, #cardLayer.dark input::placeholder { color: #6b7480; }
+#cardLayer.dark .mres { color: #86b6e6; }
+#cardLayer.dark .mrow.err .mres, #cardLayer.dark .lpop-x input.bad { color: #ff8a80; }
+#cardLayer.dark .lpop-x input.bad { border-bottom-color: #ff8a80; }
+#cardLayer.dark .mlim { border-color: #4a525e; color: #8d98a6; }
+#cardLayer.dark .mlim.set { border-color: #34506f; background: #1f2b3a; color: #86b6e6; }
+#cardLayer.dark .mlim:hover { border-color: #6ea8ff; color: #6ea8ff; }
+#cardLayer.dark .mslider input, #cardLayer.dark .mchk input { accent-color: #6ea8ff; }
+#cardLayer.dark .madd-btn, #cardLayer.dark .mfs button { background: #24282f; border-color: #3a414b; color: #e8ebef; }
+#cardLayer.dark .madd-btn:hover { background: #233447; border-color: #6ea8ff; }
+#cardLayer.dark .mfs button:hover { border-color: #6ea8ff; color: #6ea8ff; }
+#cardLayer.dark .madd-btn.all { background: #3d7fe0; border-color: #3d7fe0; color: #fff; }
+#cardLayer.dark .madd-btn.all:hover { background: #4a8cf0; }
+#cardLayer.dark .mset, #cardLayer.dark .mfield span { background: #16191d; }
+#cardLayer.dark .mfield input { background: #1a1d22; border-color: #3a414b; color: #e8ebef; }
+#cardLayer.dark .mrange > input, #cardLayer.dark .lpop-x input, #cardLayer.dark .lpop-w input { border-bottom-color: #4a525e; }
+#cardLayer.dark .marrows button { background: #24282f; border-color: #3a414b; color: #9aa3ae; }
+#cardLayer.dark .marrows button.on { background: #86b6e6; border-color: #86b6e6; color: #0c1620; }
+#cardLayer.dark .mcoord { background: rgba(26, 29, 34, .9); }
+#cardLayer.dark .mresize { color: #5d6672; }
+#cardLayer.dark .lpop { background: #1f2329; color: #e8ebef; border-color: #363c46; box-shadow: 0 8px 24px rgba(0, 0, 0, .5); }
+#cardLayer.dark .lpop-head .toggle input { background: #3a414b; }
+#cardLayer.dark .lpop-head .toggle input:checked { background: #86b6e6; }
+#cardLayer.dark .lpop-dash { border-color: #3a414b; }
+#cardLayer.dark .lpop-dash button { background: #24282f; color: #9aa3ae; }
+#cardLayer.dark .lpop-dash button + button { border-left-color: #3a414b; }
+#cardLayer.dark .lpop-dash button.on { background: #233447; color: #86b6e6; }
+#cardLayer.dark .lpop-clear { color: #6ea8ff; }
+#cardLayer.dark .lpop-clear:hover { background: #233447; }
+#cardLayer.dark .lpop-colors button.on::after { border-color: #0c1620; }
 
 /* ---------- library (home screen) ---------- */
 #library { display: none; flex: 1; min-height: 0; flex-direction: column; background: var(--bg); }
